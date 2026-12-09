@@ -24,7 +24,7 @@ docker compose up -d --build
 1. DNS: `murojaat.urspi.uz` → server IP  
 2. Repo clone + `.env` to'ldirish  
 3. `docker compose up -d --build`  
-4. Nginx + mavjud wildcard SSL (`*.urspi.uz`) — Certbot kerak emas  
+4. Nginx yoki Nginx Proxy Manager (SSL Kerio orqali)  
 
 ## Muhim fayllar
 
@@ -32,4 +32,5 @@ docker compose up -d --build
 |------|--------|
 | `.env.example` | Environment o'zgaruvchilari (nusxa → `.env`) |
 | `docker-compose.yml` | postgres + backend + dashboard |
-| `nginx/murojaat.urspi.uz.conf` | HTTPS (wildcard SSL) |
+| `nginx/murojaat.urspi.uz.conf` | Oddiy HTTP reverse proxy (SSL yo'q) |
+| `nginx/nginx-proxy-manager.md` | NPM sozlamalari |
