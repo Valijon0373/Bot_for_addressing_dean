@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import https from 'https';
-import { run, getOne } from '../db/database.js';
+import { run, getOne, query } from '../db/database.js';
 import { FACULTIES, findFacultyByText } from '../faculties.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -13,6 +13,65 @@ const uploadsDir = path.join(__dirname, '../../uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
+
+const BTN = {
+  SEND_APPEAL: '📝 Murojaat yuborish',
+  CHECK_STATUS: '🔍 Murojaat holati',
+  MY_APPEALS: '📋 Mening murojaatlarim',
+  CONTACT: '📞 Bog‘lanish',
+  ABOUT: 'ℹ️ Bot haqida',
+  BACK: '⬅️ Orqaga',
+};
+
+const escapeHtml = (str = '') =>
+  String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+const formatStatus = (status) => {
+  switch (status) {
+    case 'Yangi':
+      return '🔵 Yangi';
+    case 'Jarayonda':
+      return '🟡 Jarayonda';
+    case 'Bajarildi':
+      return '🟢 Bajarildi';
+    case 'Rad etildi':
+      return '🔴 Rad etildi';
+    default:
+      return status || '🔵 Yangi';
+  }
+};
+
+const formatDate = (value) => {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+const normalizeTrackingId = (raw) => {
+  const cleaned = (raw || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (/^\d{4,10}$/.test(cleaned)) {
+    return `#APP-${cleaned}`;
+  }
+  if (/^APP-\d{4,10}$/.test(cleaned)) {
+    return `#${cleaned}`;
+  }
+  return cleaned;
+};
+
+const normalizeButtonText = (text = '') =>
+  text.trim().replace(/['‘’`]/g, "'").toLowerCase();
+
+const isButtonMatch = (text, target) => {
+  const normText = normalizeButtonText(text);
+  const normTarget = normalizeButtonText(target);
+  const plainTarget = normTarget.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  return normText === normTarget || normText === plainTarget;
+};
 
 // Memory store for user multi-step dialog state
 const userState = {};
@@ -25,15 +84,112 @@ export const initBot = (token) => {
 
   const bot = new Telegraf(token);
 
+  bot.catch((err) => {
+    console.error('Telegram bot error:', err);
+  });
+
   const getSession = (ctx) => {
     const id = ctx.from.id;
     if (!userState[id]) {
       userState[id] = {
-        step: 'AWAITING_FACULTY',
+        step: 'MAIN_MENU',
         data: {}
       };
     }
     return userState[id];
+  };
+
+  const mainMenuKeyboard = () =>
+    Markup.keyboard([
+      [BTN.SEND_APPEAL, BTN.CHECK_STATUS],
+      [BTN.MY_APPEALS, BTN.CONTACT],
+      [BTN.ABOUT],
+    ]).resize();
+
+  const backKeyboard = () => Markup.keyboard([[BTN.BACK]]).resize();
+
+  const getRegisteredUser = async (telegramId) => {
+    return getOne('SELECT * FROM bot_users WHERE telegram_id = ?', [String(telegramId)]);
+  };
+
+  const saveRegisteredUser = async ({ telegramId, username, firstName, lastName, groupName, phoneNumber }) => {
+    const fullName = `${lastName || ''} ${firstName || ''}`.trim();
+    const existing = await getRegisteredUser(telegramId);
+
+    if (existing) {
+      await run(
+        `UPDATE bot_users
+         SET username = ?, first_name = ?, last_name = ?, full_name = ?, group_name = ?, phone_number = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE telegram_id = ?`,
+        [username || '', firstName || '', lastName || '', fullName, groupName || '', phoneNumber || '', String(telegramId)]
+      );
+    } else {
+      await run(
+        `INSERT INTO bot_users (telegram_id, username, first_name, last_name, full_name, group_name, phone_number)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [String(telegramId), username || '', firstName || '', lastName || '', fullName, groupName || '', phoneNumber || '']
+      );
+    }
+
+    return getRegisteredUser(telegramId);
+  };
+
+  const sendMainMenu = async (ctx, prefix = '') => {
+    const session = getSession(ctx);
+    session.step = 'MAIN_MENU';
+    session.data = {};
+
+    const body =
+      `🎓 <b>Dekanga murojaat</b>\n` +
+      `<i>Urganch davlat pedagogika instituti</i>\n\n` +
+      `Assalomu alaykum! Botimizga xush kelibsiz. Kerakli bo‘limni tanlang.`;
+
+    const message = prefix ? `${prefix}\n\n${body}` : body;
+
+    return ctx.reply(message, {
+      parse_mode: 'HTML',
+      ...mainMenuKeyboard(),
+    });
+  };
+
+  const startRegistration = async (ctx, isUpdating = false) => {
+    const session = getSession(ctx);
+    session.step = 'REG_LAST_NAME';
+    session.data = { isUpdating };
+
+    const intro = isUpdating
+      ? `✏️ <b>Profil ma’lumotlarini yangilash</b>\n\n👤 Familiyangizni kiriting:`
+      : `🎓 <b>Dekanga murojaat</b>\n` +
+        `<i>Urganch davlat pedagogika instituti</i>\n\n` +
+        `Assalomu alaykum! Botdan foydalanish uchun avval ro‘yxatdan o‘ting.\n\n` +
+        `👤 Familiyangizni kiriting:`;
+
+    return ctx.reply(intro, {
+      parse_mode: 'HTML',
+      ...(isUpdating ? backKeyboard() : Markup.removeKeyboard()),
+    });
+  };
+
+  const askPhoneStep = (ctx, isUpdating = false) => {
+    const rows = [[Markup.button.contactRequest('📱 Telefon raqamni ulashish')]];
+    if (isUpdating) {
+      rows.push([BTN.BACK]);
+    }
+    return ctx.reply(
+      '📱 Telefon raqamingizni ulashing:',
+      Markup.keyboard(rows).resize()
+    );
+  };
+
+  const facultyInlineKeyboard = () => {
+    const rows = [];
+    for (let i = 0; i < FACULTIES.length; i += 2) {
+      const pair = FACULTIES.slice(i, i + 2).map((f) =>
+        Markup.button.callback(f.name, `faculty:${f.key}`)
+      );
+      rows.push(pair);
+    }
+    return Markup.inlineKeyboard(rows);
   };
 
   const sendFacultyMenu = async (ctx) => {
@@ -41,10 +197,181 @@ export const initBot = (token) => {
     session.step = 'AWAITING_FACULTY';
     session.data = {};
 
-    await ctx.reply(
-      'Assalom alaykum! Dekanga Murojaat botiga xush kelibsiz!\nQaysi Fakultet dekaniga murojaat qilmoqchisiz?',
-      Markup.keyboard(FACULTIES.map((f) => [f.name])).resize()
+    return ctx.reply(
+      'Qaysi fakultet dekaniga murojaat qilmoqchisiz?',
+      facultyInlineKeyboard()
     );
+  };
+
+  const selectFacultyAndPromptText = async (ctx, faculty) => {
+    const session = getSession(ctx);
+    let deanName = faculty.dean;
+    try {
+      const dbDean = await getOne('SELECT name FROM admins WHERE faculty_key = ?', [faculty.key]);
+      if (dbDean?.name) deanName = dbDean.name;
+    } catch (err) {
+      // Fallback to default dean name
+    }
+
+    session.data = {
+      faculty: faculty.name,
+      faculty_short: faculty.shortName,
+      faculty_key: faculty.key,
+      dean: deanName
+    };
+    session.step = 'AWAITING_TEXT';
+
+    return ctx.reply(
+      `Fakultet: <b>${escapeHtml(faculty.name)}</b>\n` +
+      `👨‍💼 Dekan: <b>${escapeHtml(deanName)}</b>\n\n` +
+      `✍️ Murojaatingizni yozing (xohlasangiz rasm ham biriktirishingiz mumkin):`,
+      {
+        parse_mode: 'HTML',
+        ...backKeyboard(),
+      }
+    );
+  };
+
+  const handleMyAppeals = async (ctx) => {
+    const telegramId = String(ctx.from.id);
+    const appeals = await query(
+      'SELECT id, tracking_id, faculty, dean, text, status, created_at FROM appeals WHERE telegram_id = ? ORDER BY created_at DESC LIMIT 10',
+      [telegramId]
+    );
+
+    if (!appeals || appeals.length === 0) {
+      return ctx.reply(
+        '📋 Sizda hozircha yuborilgan murojaatlar mavjud emas.\n\nYangi murojaat yuborish uchun «📝 Murojaat yuborish» tugmasini bosing.',
+        mainMenuKeyboard()
+      );
+    }
+
+    const lines = appeals.map((item, idx) => {
+      const preview = item.text && item.text.length > 60
+        ? `${item.text.slice(0, 60)}...`
+        : (item.text || '');
+      return (
+        `${idx + 1}. <code>${escapeHtml(item.tracking_id)}</code> — ${formatStatus(item.status)}\n` +
+        `   ${escapeHtml(item.faculty || '-')} • ${formatDate(item.created_at)}\n` +
+        `   <i>${escapeHtml(preview)}</i>`
+      );
+    });
+
+    const msg =
+      `📋 <b>Mening murojaatlarim</b> (so‘nggi ${appeals.length} ta):\n\n` +
+      lines.join('\n\n') +
+      `\n\nBatafsil ma’lumot va javoblarni ko‘rish uchun «🔍 Murojaat holati» bo‘limidan murojaat raqamini kiriting.`;
+
+    return ctx.reply(msg, {
+      parse_mode: 'HTML',
+      ...mainMenuKeyboard(),
+    });
+  };
+
+  const handleContact = async (ctx) => {
+    let deansMap = {};
+    try {
+      const dbDeans = await query("SELECT faculty_key, name FROM admins WHERE role = 'dean'");
+      for (const d of dbDeans) {
+        if (d.faculty_key && d.name) {
+          deansMap[d.faculty_key] = d.name;
+        }
+      }
+    } catch (err) {
+      // Fallback to static FACULTIES list
+    }
+
+    const facultyList = FACULTIES.map(
+      (f) => `• <b>${escapeHtml(f.name)}</b> — ${escapeHtml(deansMap[f.key] || f.dean)}`
+    ).join('\n');
+
+    const msg =
+      `📞 <b>Bog‘lanish</b>\n\n` +
+      `🎓 <b>Urganch davlat pedagogika instituti</b>\n` +
+      `🌐 Rasmiy veb-sayt: https://urspi.uz\n\n` +
+      `<b>Fakultetlar va dekanlar:</b>\n${facultyList}\n\n` +
+      `Murojaat yuborish uchun «📝 Murojaat yuborish» tugmasidan foydalaning.`;
+
+    return ctx.reply(msg, {
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      ...mainMenuKeyboard(),
+    });
+  };
+
+  const handleAbout = async (ctx, user) => {
+    const msg =
+      `ℹ️ <b>Bot haqida</b>\n\n` +
+      `🎓 <b>Dekanga murojaat</b> — Urganch davlat pedagogika instituti talabalari va fuqarolari uchun fakultet dekanlariga tezkor murojaat yuborish boti.\n\n` +
+      `<b>Imkoniyatlar:</b>\n` +
+      `• Fakultet dekaniga matn yoki rasm ko‘rinishida murojaat yuborish\n` +
+      `• Murojaat raqami orqali ko‘rib chiqish holatini tekshirish\n` +
+      `• Yuborilgan murojaatlar tarixini kuzatish\n` +
+      `• Dekan javoblarini Telegram orqali tezkor qabul qilish\n\n` +
+      `👤 <b>Sizning profilingiz:</b>\n` +
+      `• F.I.Sh: ${escapeHtml(user?.full_name || '-')}\n` +
+      `• Guruh: ${escapeHtml(user?.group_name || '-')}\n` +
+      `• Telefon: ${escapeHtml(user?.phone_number || '-')}\n\n` +
+      `Ma’lumotlaringizni yangilash uchun /register buyrug‘ini yuboring.`;
+
+    return ctx.reply(msg, {
+      parse_mode: 'HTML',
+      ...mainMenuKeyboard(),
+    });
+  };
+
+  const handleCheckStatusLookup = async (ctx, rawInput) => {
+    const trackingId = normalizeTrackingId(rawInput);
+    const telegramId = String(ctx.from.id);
+
+    const appeal = await getOne(
+      'SELECT * FROM appeals WHERE UPPER(tracking_id) = ? AND telegram_id = ?',
+      [trackingId, telegramId]
+    );
+
+    if (!appeal) {
+      return ctx.reply(
+        `❌ <code>${escapeHtml(trackingId)}</code> raqamli murojaat topilmadi.\nRaqamni tekshirib qayta kiriting yoki «⬅️ Orqaga» tugmasini bosing.`,
+        {
+          parse_mode: 'HTML',
+          ...backKeyboard(),
+        }
+      );
+    }
+
+    const replies = await query(
+      'SELECT admin_username, message, created_at FROM replies WHERE appeal_id = ? ORDER BY created_at ASC',
+      [appeal.id]
+    );
+
+    let msg =
+      `🔍 <b>Murojaat holati</b>\n\n` +
+      `🆔 Raqam: <code>${escapeHtml(appeal.tracking_id)}</code>\n` +
+      `📌 Holati: <b>${formatStatus(appeal.status)}</b>\n` +
+      `Fakultet: ${escapeHtml(appeal.faculty || '-')}\n` +
+      `👨‍💼 Dekan: ${escapeHtml(appeal.dean || '-')}\n` +
+      `📅 Sana: ${formatDate(appeal.created_at)}\n` +
+      `✍️ Murojaat: ${escapeHtml(appeal.text || '-')}`;
+
+    if (appeal.admin_notes) {
+      msg += `\n\n🗒 <b>Izoh:</b> ${escapeHtml(appeal.admin_notes)}`;
+    }
+
+    if (replies && replies.length > 0) {
+      const formattedReplies = replies
+        .map((r) => `• ${escapeHtml(r.message)} <i>(${formatDate(r.created_at)})</i>`)
+        .join('\n');
+      msg += `\n\n💬 <b>Javoblar:</b>\n${formattedReplies}`;
+    }
+
+    const session = getSession(ctx);
+    session.step = 'MAIN_MENU';
+    session.data = {};
+
+    return ctx.reply(msg, {
+      parse_mode: 'HTML',
+      ...mainMenuKeyboard(),
+    });
   };
 
   // Helper: Download photo from Telegram server
@@ -73,21 +400,12 @@ export const initBot = (token) => {
     }
   };
 
-  const askPhoneStep = (ctx) => {
-    return ctx.reply(
-      'Telefon raqamingizni ulashing:',
-      Markup.keyboard([
-        [Markup.button.contactRequest('📱 Telefon raqamni ulashish')]
-      ]).resize()
-    );
-  };
-
   // Finalize Appeal saving logic
-  const finalizeAppeal = async (ctx, session, photoPath = null, telegramPhotoId = null) => {
+  const finalizeAppeal = async (ctx, session, user, photoPath = null, telegramPhotoId = null) => {
     const trackingId = `#APP-${Math.floor(100000 + Math.random() * 900000)}`;
     const telegramId = String(ctx.from.id);
-    const username = ctx.from.username || '';
-    const fullName = `${session.data.last_name || ''} ${session.data.first_name || ''}`.trim() || ctx.from.first_name || '';
+    const username = ctx.from.username || user?.username || '';
+    const fullName = user?.full_name || ctx.from.first_name || '';
 
     try {
       await run(
@@ -98,16 +416,16 @@ export const initBot = (token) => {
           trackingId,
           telegramId,
           username,
-          session.data.first_name || ctx.from.first_name || '',
+          user?.first_name || ctx.from.first_name || '',
           fullName,
-          session.data.phone_number || '',
+          user?.phone_number || '',
           0,
           'uz',
           session.data.faculty || '',
           session.data.faculty_key || 'system',
           session.data.faculty || '',
           session.data.dean || '',
-          session.data.group_name || '',
+          user?.group_name || '',
           session.data.text || '',
           photoPath,
           telegramPhotoId
@@ -115,113 +433,219 @@ export const initBot = (token) => {
       );
 
       const summary =
-        `✅ Murojaatingiz qabul qilindi!\n\n` +
-        `🆔 Murojaat raqami: ${trackingId}\n` +
-        `🏛 Fakultet: ${session.data.faculty_short}\n` +
-        `👨‍💼 Dekan: ${session.data.dean}\n` +
-        `👤 F.I.Sh: ${fullName}\n` +
-        `🎓 Guruh: ${session.data.group_name}\n` +
-        `📞 Telefon: ${session.data.phone_number}\n` +
-        `✍️ Murojaat: ${session.data.text}`;
+        `✅ <b>Murojaatingiz qabul qilindi!</b>\n\n` +
+        `🆔 Murojaat raqami: <code>${trackingId}</code>\n` +
+        `Fakultet: ${escapeHtml(session.data.faculty)}\n` +
+        `👨‍💼 Dekan: ${escapeHtml(session.data.dean)}\n` +
+        `👤 F.I.Sh: ${escapeHtml(fullName)}\n` +
+        `🎓 Guruh: ${escapeHtml(user?.group_name || '-')}\n` +
+        `📞 Telefon: ${escapeHtml(user?.phone_number || '-')}\n` +
+        `✍️ Murojaat: ${escapeHtml(session.data.text)}`;
 
-      session.step = 'IDLE';
+      session.step = 'MAIN_MENU';
       session.data = {};
 
-      await ctx.reply(
-        summary,
-        Markup.keyboard([['📝 Yangi murojaat yuborish']]).resize()
-      );
+      await ctx.reply(summary, {
+        parse_mode: 'HTML',
+        ...mainMenuKeyboard(),
+      });
     } catch (err) {
       console.error('Failed to save appeal:', err);
-      await ctx.reply("❌ Murojaatni saqlashda xatolik yuz berdi. Qayta urinib ko'ring.");
+      await ctx.reply("❌ Murojaatni saqlashda xatolik yuz berdi. Qayta urinib ko'ring.", mainMenuKeyboard());
+    }
+  };
+
+  const completeRegistration = async (ctx, session, phoneNumber) => {
+    try {
+      await saveRegisteredUser({
+        telegramId: ctx.from.id,
+        username: ctx.from.username || '',
+        firstName: session.data.first_name,
+        lastName: session.data.last_name,
+        groupName: session.data.group_name,
+        phoneNumber,
+      });
+
+      const successPrefix = session.data.isUpdating
+        ? '✅ Profil ma’lumotlaringiz yangilandi!'
+        : '✅ Ro‘yxatdan muvaffaqiyatli o‘tdingiz!';
+
+      return sendMainMenu(ctx, successPrefix);
+    } catch (err) {
+      console.error('Failed to save registered user:', err);
+      return ctx.reply("❌ Ro‘yxatdan o‘tishda xatolik yuz berdi. /start bosib qayta urinib ko'ring.");
     }
   };
 
   // Command /start & /restart
   bot.command(['start', 'restart'], async (ctx) => {
-    await sendFacultyMenu(ctx);
+    const user = await getRegisteredUser(ctx.from.id);
+    if (!user) {
+      return startRegistration(ctx, false);
+    }
+    return sendMainMenu(ctx);
+  });
+
+  // Command /register & /profile to update registration info
+  bot.command(['register', 'profile'], async (ctx) => {
+    const user = await getRegisteredUser(ctx.from.id);
+    return startRegistration(ctx, Boolean(user));
   });
 
   // Handle Text & Keyboard buttons
   bot.on('text', async (ctx) => {
     const text = ctx.message.text.trim();
     const session = getSession(ctx);
+    const user = await getRegisteredUser(ctx.from.id);
 
-    if (text === '📝 Yangi murojaat yuborish') {
+    // Back button returns registered users to the main menu
+    if (isButtonMatch(text, BTN.BACK) && user) {
+      return sendMainMenu(ctx);
+    }
+
+    // Registration steps
+    if (session.step === 'REG_LAST_NAME') {
+      session.data.last_name = text;
+      session.step = 'REG_FIRST_NAME';
+      return ctx.reply(
+        '👤 Ismingizni kiriting:',
+        session.data.isUpdating ? backKeyboard() : Markup.removeKeyboard()
+      );
+    }
+
+    if (session.step === 'REG_FIRST_NAME') {
+      session.data.first_name = text;
+      session.step = 'REG_GROUP';
+      return ctx.reply(
+        '🎓 Guruhingizni kiriting (masalan: 111-guruh):',
+        session.data.isUpdating ? backKeyboard() : Markup.removeKeyboard()
+      );
+    }
+
+    if (session.step === 'REG_GROUP') {
+      session.data.group_name = text;
+      session.step = 'REG_PHONE';
+      return askPhoneStep(ctx, session.data.isUpdating);
+    }
+
+    if (session.step === 'REG_PHONE') {
+      const rows = [[Markup.button.contactRequest('📱 Telefon raqamni ulashish')]];
+      if (session.data.isUpdating) {
+        rows.push([BTN.BACK]);
+      }
+      return ctx.reply(
+        '❗ Iltimos, telefon raqamingizni qo‘lda yozmang — pastdagi «📱 Telefon raqamni ulashish» tugmasini bosing:',
+        Markup.keyboard(rows).resize()
+      );
+    }
+
+    // Require registration before accessing main menu or actions
+    if (!user) {
+      return startRegistration(ctx, false);
+    }
+
+    // Appeal text step (allow any text except back button handled above)
+    if (session.step === 'AWAITING_TEXT') {
+      session.data.text = text;
+      return finalizeAppeal(ctx, session, user, null, null);
+    }
+
+    // Main Menu buttons (accessible from MAIN_MENU or other menu states)
+    if (isButtonMatch(text, BTN.SEND_APPEAL) || text === '📝 Yangi murojaat yuborish') {
       return sendFacultyMenu(ctx);
     }
 
-    if (session.step === 'AWAITING_FACULTY' || session.step === 'IDLE') {
+    if (isButtonMatch(text, BTN.CHECK_STATUS)) {
+      session.step = 'AWAITING_TRACKING_ID';
+      session.data = {};
+      return ctx.reply(
+        '🔍 Murojaat raqamini kiriting (masalan: <code>#APP-123456</code> yoki <code>123456</code>):',
+        {
+          parse_mode: 'HTML',
+          ...backKeyboard(),
+        }
+      );
+    }
+
+    if (isButtonMatch(text, BTN.MY_APPEALS)) {
+      session.step = 'MAIN_MENU';
+      return handleMyAppeals(ctx);
+    }
+
+    if (isButtonMatch(text, BTN.CONTACT)) {
+      session.step = 'MAIN_MENU';
+      return handleContact(ctx);
+    }
+
+    if (isButtonMatch(text, BTN.ABOUT)) {
+      session.step = 'MAIN_MENU';
+      return handleAbout(ctx, user);
+    }
+
+    // Tracking ID lookup step
+    if (session.step === 'AWAITING_TRACKING_ID') {
+      return handleCheckStatusLookup(ctx, text);
+    }
+
+    // Faculty selection step (fallback if user types faculty name manually)
+    if (session.step === 'AWAITING_FACULTY') {
       const faculty = findFacultyByText(text);
       if (!faculty) {
         return sendFacultyMenu(ctx);
       }
+      return selectFacultyAndPromptText(ctx, faculty);
+    }
 
-      let deanName = faculty.dean;
-      try {
-        const dbDean = await getOne('SELECT name FROM admins WHERE faculty_key = ?', [faculty.key]);
-        if (dbDean?.name) deanName = dbDean.name;
-      } catch (err) {
-        // Fallback to default dean name
-      }
+    // Default fallback: show main menu
+    return sendMainMenu(ctx);
+  });
 
-      session.data = {
-        faculty: faculty.name,
-        faculty_short: faculty.shortName,
-        faculty_key: faculty.key,
-        dean: deanName
-      };
-      session.step = 'AWAITING_LAST_NAME';
+  // Handle Inline Keyboard faculty selection
+  bot.action(/^faculty:(.+)$/, async (ctx) => {
+    const facultyKey = ctx.match[1];
+    await ctx.answerCbQuery();
 
-      await ctx.reply(
-        `🏛 Fakultet: ${faculty.shortName}\n👨‍💼 Dekan: ${deanName}`,
-        Markup.removeKeyboard()
+    const user = await getRegisteredUser(ctx.from.id);
+    if (!user) {
+      return startRegistration(ctx, false);
+    }
+
+    const faculty = FACULTIES.find((f) => f.key === facultyKey);
+    if (!faculty) {
+      return sendFacultyMenu(ctx);
+    }
+
+    try {
+      await ctx.editMessageText(
+        `✅ Tanlangan fakultet: <b>${escapeHtml(faculty.name)}</b>`,
+        { parse_mode: 'HTML' }
       );
-
-      return ctx.reply(
-        `📝 ${deanName} ga Murojaat yo'llamoqdasiz...\n\nFamiliyangizni kiriting:`
-      );
+    } catch (err) {
+      // Ignore if message cannot be edited
     }
 
-    if (session.step === 'AWAITING_LAST_NAME') {
-      session.data.last_name = text;
-      session.step = 'AWAITING_FIRST_NAME';
-      return ctx.reply('Ismingizni kiriting:');
-    }
-
-    if (session.step === 'AWAITING_FIRST_NAME') {
-      session.data.first_name = text;
-      session.step = 'AWAITING_GROUP';
-      return ctx.reply('Guruhingizni kiriting (masalan: 111-guruh):');
-    }
-
-    if (session.step === 'AWAITING_GROUP') {
-      session.data.group_name = text;
-      session.step = 'AWAITING_PHONE';
-      return askPhoneStep(ctx);
-    }
-
-    if (session.step === 'AWAITING_PHONE') {
-      session.data.phone_number = text;
-      session.step = 'AWAITING_TEXT';
-      return ctx.reply('Murojaatingizni yozing:', Markup.removeKeyboard());
-    }
-
-    if (session.step === 'AWAITING_TEXT') {
-      session.data.text = text;
-      return finalizeAppeal(ctx, session, null, null);
-    }
+    return selectFacultyAndPromptText(ctx, faculty);
   });
 
   // Handle Contact button share
   bot.on('contact', async (ctx) => {
     const session = getSession(ctx);
 
-    if (session.step === 'AWAITING_PHONE') {
-      const phoneNumber = ctx.message.contact.phone_number;
-      session.data.phone_number = phoneNumber.startsWith('+') ? phoneNumber : `+${phoneNumber}`;
-      session.step = 'AWAITING_TEXT';
-      return ctx.reply('Murojaatingizni yozing:', Markup.removeKeyboard());
+    if (session.step === 'REG_PHONE') {
+      if (ctx.message.contact.user_id && ctx.message.contact.user_id !== ctx.from.id) {
+        const rows = [[Markup.button.contactRequest('📱 Telefon raqamni ulashish')]];
+        if (session.data.isUpdating) {
+          rows.push([BTN.BACK]);
+        }
+        return ctx.reply(
+          '❗ Iltimos, o‘zingizning telefon raqamingizni pastdagi «📱 Telefon raqamni ulashish» tugmasi orqali ulashing:',
+          Markup.keyboard(rows).resize()
+        );
+      }
+
+      const rawPhone = ctx.message.contact.phone_number || '';
+      const phoneNumber = rawPhone.startsWith('+') ? rawPhone : `+${rawPhone}`;
+      return completeRegistration(ctx, session, phoneNumber);
     }
   });
 
@@ -230,6 +654,11 @@ export const initBot = (token) => {
     const session = getSession(ctx);
 
     if (session.step === 'AWAITING_TEXT') {
+      const user = await getRegisteredUser(ctx.from.id);
+      if (!user) {
+        return startRegistration(ctx, false);
+      }
+
       const photos = ctx.message.photo;
       const largestPhoto = photos[photos.length - 1];
       session.data.text = (ctx.message.caption || '').trim() || '[Rasm biriktirilgan]';
@@ -237,7 +666,7 @@ export const initBot = (token) => {
       await ctx.reply('⏳ Rasm yuklanmoqda...');
       const photoPath = await downloadTelegramPhoto(bot, largestPhoto.file_id);
 
-      return finalizeAppeal(ctx, session, photoPath, largestPhoto.file_id);
+      return finalizeAppeal(ctx, session, user, photoPath, largestPhoto.file_id);
     }
   });
 
