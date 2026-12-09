@@ -24,10 +24,7 @@ docker compose up -d --build
 1. DNS: `murojaat.urspi.uz` → server IP  
 2. Repo clone + `.env` to'ldirish  
 3. `docker compose up -d --build`  
-4. Nginx HTTP conf + Certbot SSL  
-5. HTTPS conf ga o'tish  
-
-Batafsil buyruqlar deploy qilishda alohida beriladi.
+4. Nginx + mavjud wildcard SSL (`*.urspi.uz`) — Certbot kerak emas  
 
 ## Muhim fayllar
 
@@ -35,5 +32,4 @@ Batafsil buyruqlar deploy qilishda alohida beriladi.
 |------|--------|
 | `.env.example` | Environment o'zgaruvchilari (nusxa → `.env`) |
 | `docker-compose.yml` | postgres + backend + dashboard |
-| `nginx/murojaat.urspi.uz-http.conf` | SSL oldidan |
-| `nginx/murojaat.urspi.uz.conf` | HTTPS |
+| `nginx/murojaat.urspi.uz.conf` | HTTPS (wildcard SSL) |
