@@ -9,8 +9,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-dean_appeal_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dean_appeal_pass_2026}
       POSTGRES_DB: ${POSTGRES_DB:-dean_appeal_db}
-    ports:
-      - "5432:5432"
+    # Faqat Docker network ichidan; tashqariga ochilmaydi
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -40,8 +39,10 @@ services:
       BOT_TOKEN: ${BOT_TOKEN}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-urspi2026!}
+      DEFAULT_DEAN_PASSWORD: ${DEFAULT_DEAN_PASSWORD:-dekan123}
+    # Host nginx orqali; faqat localhost
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     volumes:
       - uploads_data:/app/uploads
       - backend_data:/app/data
@@ -55,7 +56,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
 
 volumes:
   postgres_data:
