@@ -20,6 +20,7 @@ const BTN = {
   MY_APPEALS: '📋 Mening murojaatlarim',
   CONTACT: '📞 Bog‘lanish',
   ABOUT: 'ℹ️ Bot haqida',
+  CHANGE_FACULTY: '🔄 Fakultetni o‘zgartirish',
   BACK: '⬅️ Orqaga',
 };
 
@@ -400,6 +401,62 @@ export const initBot = (token) => {
     }
   };
 
+  const promptAppealConfirmation = async (ctx, session, user) => {
+    session.step = 'AWAITING_CONFIRMATION';
+    const fullName = user?.full_name || ctx.from.first_name || '';
+    const photoLine = session.data.telegramPhotoId ? '\n📎 Rasm: Biriktirilgan' : '';
+
+    const preview =
+      `📋 <b>Murojaatingiz ma’lumotlari:</b>\n\n` +
+      `Fakultet: ${escapeHtml(session.data.faculty)}\n` +
+      `👨‍💼 Dekan: ${escapeHtml(session.data.dean)}\n` +
+      `👤 F.I.Sh: ${escapeHtml(fullName)}\n` +
+      `🎓 Guruh: ${escapeHtml(user?.group_name || '-')}\n` +
+      `📞 Telefon: ${escapeHtml(user?.phone_number || '-')}\n` +
+      `✍️ Murojaat: ${escapeHtml(session.data.text)}` +
+      photoLine +
+      `\n\n❓ <b>Murojaatingiz to‘g‘ri ekanini tasdiqlaysizmi?</b>`;
+
+    return ctx.reply(preview, {
+      parse_mode: 'HTML',
+      ...Markup.inlineKeyboard([
+        [
+          Markup.button.callback('✅ Ha, to‘g‘ri', 'appeal_confirm:yes'),
+          Markup.button.callback('❌ Yo‘q, tahrirlash', 'appeal_confirm:no'),
+        ],
+      ]),
+    });
+  };
+
+  const promptEditAppeal = async (ctx, session) => {
+    session.step = 'AWAITING_TEXT';
+    session.data.text = '';
+    session.data.telegramPhotoId = null;
+
+    return ctx.reply(
+      `✏️ <b>Murojaatni tahrirlash</b>\n\n` +
+      `Fakultet: <b>${escapeHtml(session.data.faculty)}</b>\n` +
+      `👨‍💼 Dekan: <b>${escapeHtml(session.data.dean)}</b>\n\n` +
+      `✍️ Murojaatingizni qaytadan yozing (xohlasangiz rasm ham biriktirishingiz mumkin):`,
+      {
+        parse_mode: 'HTML',
+        ...Markup.keyboard([[BTN.CHANGE_FACULTY], [BTN.BACK]]).resize(),
+      }
+    );
+  };
+
+  const submitConfirmedAppeal = async (ctx, session, user) => {
+    let photoPath = null;
+    const telegramPhotoId = session.data.telegramPhotoId || null;
+
+    if (telegramPhotoId) {
+      await ctx.reply('⏳ Rasm yuklanmoqda...');
+      photoPath = await downloadTelegramPhoto(bot, telegramPhotoId);
+    }
+
+    return finalizeAppeal(ctx, session, user, photoPath, telegramPhotoId);
+  };
+
   // Finalize Appeal saving logic
   const finalizeAppeal = async (ctx, session, user, photoPath = null, telegramPhotoId = null) => {
     const trackingId = `#APP-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -544,10 +601,26 @@ export const initBot = (token) => {
       return startRegistration(ctx, false);
     }
 
-    // Appeal text step (allow any text except back button handled above)
+    // Appeal text step (allow any text except back/change faculty buttons)
     if (session.step === 'AWAITING_TEXT') {
+      if (isButtonMatch(text, BTN.CHANGE_FACULTY)) {
+        return sendFacultyMenu(ctx);
+      }
       session.data.text = text;
-      return finalizeAppeal(ctx, session, user, null, null);
+      session.data.telegramPhotoId = null;
+      return promptAppealConfirmation(ctx, session, user);
+    }
+
+    // Appeal confirmation step fallback if user types instead of clicking inline buttons
+    if (session.step === 'AWAITING_CONFIRMATION') {
+      const normalized = normalizeButtonText(text);
+      if (normalized === 'ha' || normalized === "ha, to'g'ri" || normalized === "to'g'ri") {
+        session.step = 'SUBMITTING';
+        return submitConfirmedAppeal(ctx, session, user);
+      }
+      if (normalized === "yo'q" || normalized === "yo'q, tahrirlash" || normalized === 'tahrirlash') {
+        return promptEditAppeal(ctx, session);
+      }
     }
 
     // Main Menu buttons (accessible from MAIN_MENU or other menu states)
@@ -596,6 +669,11 @@ export const initBot = (token) => {
       return selectFacultyAndPromptText(ctx, faculty);
     }
 
+    // Keep confirmation prompt if user sends unrecognized text during confirmation
+    if (session.step === 'AWAITING_CONFIRMATION') {
+      return promptAppealConfirmation(ctx, session, user);
+    }
+
     // Default fallback: show main menu
     return sendMainMenu(ctx);
   });
@@ -625,6 +703,47 @@ export const initBot = (token) => {
     }
 
     return selectFacultyAndPromptText(ctx, faculty);
+  });
+
+  // Handle Inline Keyboard appeal confirmation
+  bot.action('appeal_confirm:yes', async (ctx) => {
+    await ctx.answerCbQuery();
+    const session = getSession(ctx);
+
+    if (session.step !== 'AWAITING_CONFIRMATION') {
+      return;
+    }
+
+    const user = await getRegisteredUser(ctx.from.id);
+    if (!user) {
+      return startRegistration(ctx, false);
+    }
+
+    session.step = 'SUBMITTING';
+    try {
+      await ctx.editMessageReplyMarkup(undefined);
+    } catch (err) {
+      // Ignore if message cannot be edited
+    }
+
+    return submitConfirmedAppeal(ctx, session, user);
+  });
+
+  bot.action('appeal_confirm:no', async (ctx) => {
+    await ctx.answerCbQuery();
+    const session = getSession(ctx);
+
+    if (session.step !== 'AWAITING_CONFIRMATION') {
+      return;
+    }
+
+    try {
+      await ctx.editMessageReplyMarkup(undefined);
+    } catch (err) {
+      // Ignore if message cannot be edited
+    }
+
+    return promptEditAppeal(ctx, session);
   });
 
   // Handle Contact button share
@@ -662,11 +781,9 @@ export const initBot = (token) => {
       const photos = ctx.message.photo;
       const largestPhoto = photos[photos.length - 1];
       session.data.text = (ctx.message.caption || '').trim() || '[Rasm biriktirilgan]';
+      session.data.telegramPhotoId = largestPhoto.file_id;
 
-      await ctx.reply('⏳ Rasm yuklanmoqda...');
-      const photoPath = await downloadTelegramPhoto(bot, largestPhoto.file_id);
-
-      return finalizeAppeal(ctx, session, user, photoPath, largestPhoto.file_id);
+      return promptAppealConfirmation(ctx, session, user);
     }
   });
 

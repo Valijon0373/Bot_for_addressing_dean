@@ -1,0 +1,19 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+
+# Local SQLite database & uploads
+backend/data/*.db
+backend/uploads/*
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
