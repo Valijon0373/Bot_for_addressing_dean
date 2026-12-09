@@ -1,1 +1,1 @@
-# 🛡️ Telegram Anonim Murojaatlar Boti & Admin Boshqaruv Paneli
+# 🛡️ Dekanga Murojaat Telegram Boti & Admin Boshqaruv Paneli

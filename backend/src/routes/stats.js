@@ -6,33 +6,35 @@ const router = express.Router();
 
 router.get('/', verifyToken, async (req, res) => {
   try {
-    const totalRow = await getOne('SELECT COUNT(*) as total FROM appeals');
-    const total = totalRow.total || 0;
+    const isDean = req.admin?.role === 'dean' && req.admin?.faculty_key;
+    const whereClause = isDean ? 'WHERE category_key = ?' : '';
+    const params = isDean ? [req.admin.faculty_key] : [];
 
-    const statusCounts = await query(`
-      SELECT status, COUNT(*) as count 
-      FROM appeals 
-      GROUP BY status
-    `);
+    const totalRow = await getOne(`SELECT COUNT(*) as total FROM appeals ${whereClause}`, params);
+    const total = totalRow?.total || 0;
 
-    const categoryCounts = await query(`
-      SELECT category_key, category, COUNT(*) as count 
-      FROM appeals 
-      GROUP BY category_key
-    `);
+    const statusCounts = await query(
+      `SELECT status, COUNT(*) as count FROM appeals ${whereClause} GROUP BY status`,
+      params
+    );
 
-    const languageCounts = await query(`
-      SELECT language, COUNT(*) as count 
-      FROM appeals 
-      GROUP BY language
-    `);
+    const categoryCounts = await query(
+      `SELECT category_key, MAX(category) as category, COUNT(*) as count FROM appeals ${whereClause} GROUP BY category_key`,
+      params
+    );
 
-    const recentAppeals = await query(`
-      SELECT id, tracking_id, category, category_key, status, phone_number, created_at 
-      FROM appeals 
-      ORDER BY created_at DESC 
-      LIMIT 5
-    `);
+    const languageCounts = await query(
+      `SELECT language, COUNT(*) as count FROM appeals ${whereClause} GROUP BY language`,
+      params
+    );
+
+    const recentAppeals = await query(
+      `SELECT id, tracking_id, category, category_key, faculty, dean, group_name, status, phone_number, created_at
+       FROM appeals ${whereClause}
+       ORDER BY created_at DESC
+       LIMIT 5`,
+      params
+    );
 
     res.json({
       success: true,

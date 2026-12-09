@@ -1,6 +1,6 @@
 export const locales = {
   uz: {
-    welcome: "Assalomu alaykum! Shaffoflik va murojaatlar botiga xush kelibsiz.\n\nIltimos, kerakli bo'limni tanlang:",
+    welcome: "Assalomu alaykum! Dekanga murojaat botiga xush kelibsiz.\n\nIltimos, kerakli bo'limni tanlang:",
     btn_start_appeal: "📝 Murojaat yuborish",
     btn_change_lang: "🌐 Tilni o'zgartirish",
     ask_full_name: "👤 Familiyangiz Ismingizni yuboring:",
@@ -23,7 +23,7 @@ export const locales = {
     admin_reply_received: "💬 **Murojaatingiz bo'yicha javob xati:**\n\n🆔 Raqam: "
   },
   ru: {
-    welcome: "Здравствуйте! Добро пожаловать в бот прозрачности и обращений.\n\nПожалуйста, выберите раздел:",
+    welcome: "Здравствуйте! Добро пожаловать в бот обращений к декану.\n\nПожалуйста, выберите раздел:",
     btn_start_appeal: "📝 Отправить обращение",
     btn_change_lang: "🌐 Изменить язык",
     ask_full_name: "👤 Введите ваше имя и фамилию:",
@@ -46,7 +46,7 @@ export const locales = {
     admin_reply_received: "💬 **Ответ на ваше обращение:**\n\n🆔 Номер: "
   },
   en: {
-    welcome: "Hello! Welcome to the Transparency & Appeals Bot.\n\nPlease select an option:",
+    welcome: "Hello! Welcome to the Dean Appeal Bot.\n\nPlease select an option:",
     btn_start_appeal: "📝 Send appeal",
     btn_change_lang: "🌐 Change language",
     ask_full_name: "👤 Enter your Last name and First name:",

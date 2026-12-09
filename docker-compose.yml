@@ -3,18 +3,18 @@ version: '3.8'
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: transparency_postgres
+    container_name: dean_appeal_postgres
     restart: always
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-transparency_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-transparency_pass_2026}
-      POSTGRES_DB: ${POSTGRES_DB:-transparency_db}
+      POSTGRES_USER: ${POSTGRES_USER:-dean_appeal_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dean_appeal_pass_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-dean_appeal_db}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-transparency_user} -d ${POSTGRES_DB:-transparency_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dean_appeal_user} -d ${POSTGRES_DB:-dean_appeal_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -23,7 +23,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: transparency_backend
+    container_name: dean_appeal_backend
     restart: always
     depends_on:
       postgres:
@@ -33,10 +33,10 @@ services:
       DB_TYPE: postgres
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
-      POSTGRES_USER: ${POSTGRES_USER:-transparency_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-transparency_pass_2026}
-      POSTGRES_DB: ${POSTGRES_DB:-transparency_db}
-      JWT_SECRET: ${JWT_SECRET:-transparency_secret_jwt_key_2026_key}
+      POSTGRES_USER: ${POSTGRES_USER:-dean_appeal_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dean_appeal_pass_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-dean_appeal_db}
+      JWT_SECRET: ${JWT_SECRET:-dean_appeal_secret_jwt_key_2026_key}
       BOT_TOKEN: ${BOT_TOKEN}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-urspi2026!}
@@ -50,7 +50,7 @@ services:
     build:
       context: ./dashboard
       dockerfile: Dockerfile
-    container_name: transparency_dashboard
+    container_name: dean_appeal_dashboard
     restart: always
     depends_on:
       - backend

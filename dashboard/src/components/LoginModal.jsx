@@ -86,7 +86,7 @@ export default function LoginModal({ onLogin, isDarkMode, toggleDarkMode }) {
           <p className={`text-xs font-semibold mt-1.5 ${
             isDarkMode ? 'text-slate-400' : 'text-slate-500'
           }`}>
-            UrSPI Shaffoflik va Murojaatlar Boshqaruv Paneli
+            UrSPI Dekanga Murojaat Boshqaruv Paneli
           </p>
         </div>
 
@@ -240,7 +240,7 @@ export default function LoginModal({ onLogin, isDarkMode, toggleDarkMode }) {
           <p className={`text-[11px] font-semibold ${
             isDarkMode ? 'text-slate-500' : 'text-slate-400'
           }`}>
-            UrSPI Maxfiylik & Xavfsizlik Tizimi © 2026
+            UrSPI Dekanga Murojaat Tizimi © 2026
           </p>
         </div>
 

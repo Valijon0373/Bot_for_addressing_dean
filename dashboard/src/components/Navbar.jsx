@@ -10,6 +10,8 @@ import {
   HiOutlineUserCircle
 } from 'react-icons/hi2';
 
+import { getFacultyByKey } from '../faculties';
+
 export default function Navbar({ 
   admin, 
   activeTab, 
@@ -26,12 +28,16 @@ export default function Navbar({
   const [isSpinning, setIsSpinning] = useState(false);
 
   const getTitle = () => {
+    const faculty = getFacultyByKey(activeTab);
+    if (faculty) return faculty.name;
     switch (activeTab) {
       case 'overview': return 'Dashboard';
-      case 'appeals': return 'Arizalar (Jadval ko\'rinishida)';
-      case 'corruption': return 'Korrupsiya Arizalari';
-      case 'system': return 'Tizim Muammolari';
-      case 'settings': return 'Sozlamalar';
+      case 'appeals': return admin?.role === 'dean' ? `${admin?.faculty_name} — Murojaatlar` : 'Barcha Murojaatlar';
+      case 'settings_deans': return 'Dekanlar (Login / Parol)';
+      case 'settings_logs': return 'Faoliyat Loglari';
+      case 'settings_general':
+      case 'settings':
+        return 'Tizim Sozlamalari';
       default: return 'Dashboard';
     }
   };
@@ -76,7 +82,7 @@ export default function Navbar({
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Qidiruv (ID, matn, tel)..."
+            placeholder="Qidiruv (ID, F.I.Sh, guruh, tel)..."
             className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 text-xs rounded-xl pl-9 pr-3 py-2 focus:outline-none focus:border-teal-500 transition-all shadow-inner"
           />
         </div>
@@ -124,6 +130,9 @@ export default function Navbar({
                 <div>
                   <div className="text-xs font-bold text-slate-800 dark:text-white">{admin?.name || 'Administrator'}</div>
                   <div className="text-[10px] text-teal-600 dark:text-teal-400 font-mono font-semibold">@{admin?.username || 'admin'}</div>
+                  {admin?.faculty_name && (
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{admin.faculty_name}</div>
+                  )}
                 </div>
               </div>
 

@@ -1,7 +1,7 @@
 {
-  "name": "transparency-bot-backend",
+  "name": "dean-appeal-bot-backend",
   "version": "1.0.0",
-  "description": "Telegram Bot & API Backend for Transparency Appeals System",
+  "description": "Telegram Bot & API Backend for Dean Appeal System",
   "main": "src/index.js",
   "type": "module",
   "scripts": {

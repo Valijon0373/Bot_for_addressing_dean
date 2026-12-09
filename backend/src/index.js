@@ -8,6 +8,8 @@ import { initBot } from './bot/bot.js';
 import authRoutes from './routes/auth.js';
 import appealRoutes from './routes/appeals.js';
 import statsRoutes from './routes/stats.js';
+import deansRoutes from './routes/deans.js';
+import logsRoutes from './routes/logs.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,10 +32,12 @@ app.use('/uploads', express.static(uploadsPath));
 app.use('/api/auth', authRoutes);
 app.use('/api/appeals', appealRoutes);
 app.use('/api/stats', statsRoutes);
+app.use('/api/deans', deansRoutes);
+app.use('/api/logs', logsRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'Transparency Appeals Backend API', timestamp: new Date() });
+  res.json({ status: 'ok', service: 'Dean Appeal Backend API', timestamp: new Date() });
 });
 
 // Initialize DB and Bot, then start Express server

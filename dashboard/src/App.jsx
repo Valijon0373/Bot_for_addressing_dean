@@ -7,9 +7,12 @@ import SettingsTab from './components/SettingsTab';
 import AppealDetailModal from './components/AppealDetailModal';
 import LoginModal from './components/LoginModal';
 import { api } from './api';
+import { FACULTIES, getFacultyByKey } from './faculties';
 import { RiFileExcel2Line } from 'react-icons/ri';
 import { HiOutlineCheckCircle, HiOutlineXMark } from 'react-icons/hi2';
 import * as XLSX from 'xlsx';
+
+const FACULTY_KEYS = FACULTIES.map((f) => f.key);
 
 export default function App() {
   const [admin, setAdmin] = useState(null);
@@ -30,8 +33,8 @@ export default function App() {
   // Sidebar state
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Active navigation tab
-  const [activeTab, setActiveTab] = useState('overview'); // overview, appeals, corruption, system, analytics, settings
+  // Active navigation tab: overview, appeals, <faculty.key>, settings_deans, settings_logs, settings_general
+  const [activeTab, setActiveTab] = useState('overview');
 
   const [stats, setStats] = useState(null);
   const [appeals, setAppeals] = useState([]);
@@ -40,7 +43,6 @@ export default function App() {
   // Filters
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [langFilter, setLangFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Apply dark mode class to HTML tag
@@ -52,25 +54,34 @@ export default function App() {
     }
   }, [isDarkMode]);
 
-  // Synchronize Tab selection with category filters
+  // Synchronize Tab selection with faculty filters
   const handleTabChange = (tabId) => {
     setActiveTab(tabId);
-    if (tabId === 'corruption') {
-      setCategoryFilter('corruption');
-    } else if (tabId === 'system') {
-      setCategoryFilter('system');
+    if (FACULTY_KEYS.includes(tabId)) {
+      setCategoryFilter(tabId);
     } else if (tabId === 'appeals' || tabId === 'overview') {
       setCategoryFilter('ALL');
     }
   };
 
-  // Check login token on mount
+  // Check and refresh login token on mount
   useEffect(() => {
     const token = localStorage.getItem('admin_token');
     const savedUser = localStorage.getItem('admin_user');
     if (token) {
       setIsLoggedIn(true);
       if (savedUser) setAdmin(JSON.parse(savedUser));
+      api.getMe()
+        .then((freshAdmin) => {
+          setAdmin(freshAdmin);
+          localStorage.setItem('admin_user', JSON.stringify(freshAdmin));
+        })
+        .catch(() => {
+          localStorage.removeItem('admin_token');
+          localStorage.removeItem('admin_user');
+          setAdmin(null);
+          setIsLoggedIn(false);
+        });
     }
   }, []);
 
@@ -80,21 +91,26 @@ export default function App() {
       const statsRes = await api.getStats();
       setStats(statsRes);
 
-      const catParam = activeTab === 'corruption' ? 'corruption' : activeTab === 'system' ? 'system' : categoryFilter;
+      const catParam = FACULTY_KEYS.includes(activeTab) ? activeTab : categoryFilter;
 
       const appealsRes = await api.getAppeals({
         category_key: catParam,
         status: statusFilter,
-        language: langFilter,
         search: searchTerm
       });
       setAppeals(appealsRes.data || []);
     } catch (err) {
       console.error('Error fetching dashboard data:', err);
+      if (err.response?.status === 401) {
+        localStorage.removeItem('admin_token');
+        localStorage.removeItem('admin_user');
+        setAdmin(null);
+        setIsLoggedIn(false);
+      }
     } finally {
       setLoading(false);
     }
-  }, [activeTab, categoryFilter, statusFilter, langFilter, searchTerm]);
+  }, [activeTab, categoryFilter, statusFilter, searchTerm]);
 
   useEffect(() => {
     if (isLoggedIn) {
@@ -112,6 +128,10 @@ export default function App() {
       localStorage.setItem('admin_token', res.token);
       localStorage.setItem('admin_user', JSON.stringify(res.admin));
       setAdmin(res.admin);
+      setActiveTab('overview');
+      setCategoryFilter('ALL');
+      setStatusFilter('ALL');
+      setSearchTerm('');
       setIsLoggedIn(true);
     }
   };
@@ -125,7 +145,7 @@ export default function App() {
 
   const handleUpdateStatus = async (id, status, admin_notes) => {
     await api.updateStatus(id, status, admin_notes);
-    triggerToast("Ariza holati muvaffaqiyatli o'zgartirildi", "success");
+    triggerToast("Murojaat holati muvaffaqiyatli o'zgartirildi", 'success');
     fetchData();
     if (selectedAppeal && selectedAppeal.id === id) {
       const updated = await api.getAppealDetail(id);
@@ -135,7 +155,7 @@ export default function App() {
 
   const handleSendReply = async (id, message) => {
     const res = await api.sendReply(id, message);
-    triggerToast("Muvaffaqiyatli jo'natildi", "success");
+    triggerToast("Javob muvaffaqiyatli jo'natildi", 'success');
     fetchData();
     if (selectedAppeal && selectedAppeal.id === id) {
       const updated = await api.getAppealDetail(id);
@@ -146,23 +166,24 @@ export default function App() {
 
   const handleExportExcel = () => {
     if (!appeals || appeals.length === 0) {
-      alert("Yuklash uchun arizalar mavjud emas");
+      alert('Yuklash uchun murojaatlar mavjud emas');
       return;
     }
 
     const exportData = appeals.map((item, index) => ({
-      "№": index + 1,
-      "Tracking ID": item.tracking_id || item.id,
-      "Sana / Vaqt": item.created_at ? new Date(item.created_at).toLocaleString('uz-UZ') : '',
-      "Murojaatchi Ismi (F.I.SH)": item.full_name || item.first_name || (item.is_anonymous ? "Anonim" : "Noma'lum"),
-      "Telegram Username": item.username ? `@${item.username}` : '-',
-      "Telefon Raqam": item.phone_number || '-',
-      "Kategoriya": item.category || (item.category_key === 'corruption' ? 'Korrupsion Holat' : 'Tizim Muammosi'),
-      "Til": (item.language || '').toUpperCase(),
-      "Murojaat Matni": item.text || '',
-      "Holati": item.status || 'Yangi',
-      "Rasm Mavjudligi": item.photo_path ? "Mavjud" : "Yo'q",
-      "Ichki Izoh": item.admin_notes || ''
+      '№': index + 1,
+      'Tracking ID': item.tracking_id || item.id,
+      'Sana / Vaqt': item.created_at ? new Date(item.created_at).toLocaleString('uz-UZ') : '',
+      'Talaba (F.I.SH)': item.full_name || item.first_name || "Noma'lum",
+      'Guruh': item.group_name || '-',
+      'Telegram Username': item.username ? `@${item.username}` : '-',
+      'Telefon Raqam': item.phone_number || '-',
+      'Fakultet': item.faculty || item.category || '-',
+      'Dekan': item.dean || '-',
+      'Murojaat Matni': item.text || '',
+      'Holati': item.status || 'Yangi',
+      'Rasm Mavjudligi': item.photo_path ? 'Mavjud' : "Yo'q",
+      'Ichki Izoh': item.admin_notes || ''
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(exportData);
@@ -170,58 +191,77 @@ export default function App() {
       { wch: 5 },
       { wch: 16 },
       { wch: 18 },
-      { wch: 20 },
+      { wch: 24 },
+      { wch: 14 },
       { wch: 18 },
       { wch: 18 },
-      { wch: 20 },
-      { wch: 8 },
+      { wch: 28 },
+      { wch: 18 },
       { wch: 45 },
       { wch: 14 },
       { wch: 15 },
-      { wch: 25 },
+      { wch: 25 }
     ];
 
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Arizalar");
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Murojaatlar');
 
     const dateStr = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(workbook, `Arizalar_${dateStr}.xlsx`);
+    XLSX.writeFile(workbook, `Dekanga_Murojaatlar_${dateStr}.xlsx`);
   };
 
   if (!isLoggedIn) {
     return (
-      <LoginModal 
-        onLogin={handleLogin} 
-        isDarkMode={isDarkMode} 
-        toggleDarkMode={() => setIsDarkMode(!isDarkMode)} 
+      <LoginModal
+        onLogin={handleLogin}
+        isDarkMode={isDarkMode}
+        toggleDarkMode={() => setIsDarkMode(!isDarkMode)}
       />
     );
   }
 
-  const corruptionCount = stats?.byCategory?.find(c => c.category_key === 'corruption')?.count || 0;
-  const systemCount = stats?.byCategory?.find(c => c.category_key === 'system')?.count || 0;
-  const newCount = stats?.byStatus?.find(s => s.status === 'Yangi')?.count ?? (appeals ? appeals.filter(a => a.status === 'Yangi').length : 0);
+  const isDean = admin?.role === 'dean';
+  const byFaculty = {};
+  FACULTIES.forEach((f) => {
+    byFaculty[f.key] = stats?.byCategory?.find((c) => c.category_key === f.key)?.count || 0;
+  });
+
+  const newCount =
+    stats?.byStatus?.find((s) => s.status === 'Yangi')?.count ??
+    (appeals ? appeals.filter((a) => a.status === 'Yangi').length : 0);
+
+  const isAppealsView = activeTab === 'appeals' || FACULTY_KEYS.includes(activeTab);
+  const activeFaculty = getFacultyByKey(activeTab);
+
+  const settingsSection =
+    activeTab === 'settings_deans'
+      ? 'deans'
+      : activeTab === 'settings_logs'
+        ? 'logs'
+        : activeTab === 'settings_general' || activeTab === 'settings'
+          ? 'general'
+          : null;
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex transition-colors font-['Plus_Jakarta_Sans',sans-serif]">
-      
+
       {/* UrSPI Admin Left Sidebar Navigation */}
       <Sidebar
+        admin={admin}
         activeTab={activeTab}
         setActiveTab={handleTabChange}
         counts={{
           total: stats?.total || 0,
-          corruption: corruptionCount,
-          system: systemCount,
+          byFaculty,
           newAppeals: newCount
         }}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
 
-      {/* Main Content Area (Offset by Sidebar width on desktop) */}
+      {/* Main Content Area */}
       <div className="flex-1 lg:pl-72 flex flex-col min-w-0">
-        
+
         {/* Top Navbar */}
         <Navbar
           admin={admin}
@@ -238,38 +278,41 @@ export default function App() {
 
         {/* Dynamic Body Content */}
         <main className="flex-1 p-4 lg:p-8 max-w-[1550px] w-full mx-auto">
-          
+
           {/* Tab 1: Dashboard (Overview) */}
           {activeTab === 'overview' && (
             <OverviewTab
+              admin={admin}
               stats={stats}
-              appeals={appeals}
-              onSelectAppeal={(appeal) => setSelectedAppeal(appeal)}
               setActiveTab={handleTabChange}
             />
           )}
 
-          {/* Tab 2: Appeals Data Table (Arizalar - Jadval ko'rinishda) */}
-          {(activeTab === 'appeals' || activeTab === 'corruption' || activeTab === 'system') && (
+          {/* Tab 2: Appeals Data Table (All or Specific Faculty) */}
+          {isAppealsView && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                    {activeTab === 'corruption' ? "🚨 Korrupsiya Arizalari" :
-                     activeTab === 'system' ? "⚙️ Tizim Muammolari Ro'yxati" :
-                     "📥 Arizalar (Jadval ko'rinishida)"}
+                    {isDean
+                      ? admin?.faculty_name
+                      : activeFaculty
+                        ? activeFaculty.name
+                        : '📥 Barcha Murojaatlar'}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {activeTab === 'corruption' ? "Korrupsiya holatlari bo'yicha tushgan murojaatlar" :
-                     activeTab === 'system' ? "Tizim xatoliklari bo'yicha murojaatlar" :
-                     "Telegram bot orqali kelib tushgan barcha murojaatlar bazasi"}
+                    {isDean
+                      ? `👨‍💼 Dekan: ${admin?.name} — faqat sizning fakultetingizga kelgan murojaatlar`
+                      : activeFaculty
+                        ? `👨‍💼 Dekan: ${activeFaculty.dean} — ushbu fakultetga kelib tushgan murojaatlar`
+                        : 'Telegram bot orqali barcha fakultet dekanlariga kelib tushgan murojaatlar'}
                   </p>
                 </div>
 
-                {/* Big Outline Excel Export Button in Top Page Header */}
+                {/* Excel Export Button */}
                 <button
                   onClick={handleExportExcel}
-                  title="Arizalarni Excel (.xlsx) formatida yuklab olish"
+                  title="Murojaatlarni Excel (.xlsx) formatida yuklab olish"
                   className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-2xl border-2 border-emerald-500/80 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:border-emerald-600 font-extrabold text-sm transition-all active:scale-95 shadow-md group"
                 >
                   <RiFileExcel2Line className="w-5 h-5 text-emerald-500 transition-transform group-hover:scale-110 shrink-0" />
@@ -278,6 +321,7 @@ export default function App() {
               </div>
 
               <AppealTable
+                admin={admin}
                 appeals={appeals}
                 loading={loading}
                 onSelectAppeal={(appeal) => setSelectedAppeal(appeal)}
@@ -285,22 +329,24 @@ export default function App() {
                 setCategoryFilter={setCategoryFilter}
                 statusFilter={statusFilter}
                 setStatusFilter={setStatusFilter}
-                langFilter={langFilter}
-                setLangFilter={setLangFilter}
               />
             </div>
           )}
 
-          {/* Tab 3: Settings (Sozlamalar) */}
-          {activeTab === 'settings' && (
-            <SettingsTab admin={admin} />
+          {/* Tab 3: Settings Dropdown Sub-views (Superadmin only) */}
+          {settingsSection && !isDean && (
+            <SettingsTab
+              admin={admin}
+              section={settingsSection}
+              onToast={triggerToast}
+            />
           )}
 
         </main>
 
         {/* Footer */}
         <footer className="border-t border-slate-200/80 dark:border-slate-800 py-4 px-8 text-center text-xs text-slate-400 dark:text-slate-500">
-          UrSPI Admin Dashboard • Shaffoflik & Murojaatlar Tizimi v2.0
+          UrSPI Admin Dashboard • Dekanga Murojaat Tizimi v2.0
         </footer>
 
       </div>

@@ -240,6 +240,11 @@ export default function AppealDetailModal({ appeal, onClose, onUpdateStatus, onS
                       <HiOutlineUser className="w-3.5 h-3.5 text-teal-500 shrink-0" />
                       <span>{appeal.full_name || appeal.first_name || 'Noma\'lum'}</span>
                     </span>
+                    {appeal.group_name && (
+                      <span className="text-[11px] text-teal-600 dark:text-teal-400 font-semibold">
+                        Guruh: {appeal.group_name}
+                      </span>
+                    )}
                     {appeal.username && (
                       <span className="text-[11px] text-slate-400 font-mono">
                         @{appeal.username}
@@ -253,7 +258,7 @@ export default function AppealDetailModal({ appeal, onClose, onUpdateStatus, onS
             {/* Card 2: Category & Language */}
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800/80 shadow-sm space-y-1.5">
               <div className="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-extrabold">
-                Kategoriya va Til
+                Fakultet va Dekan
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 {isCorruption ? (
@@ -261,19 +266,25 @@ export default function AppealDetailModal({ appeal, onClose, onUpdateStatus, onS
                     <RiShieldFlashLine className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                     Korrupsion Holat
                   </span>
-                ) : (
+                ) : appeal.category_key === 'system' ? (
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-800 dark:text-cyan-300 bg-cyan-100/80 dark:bg-cyan-950/70 border border-cyan-300 dark:border-cyan-800 px-2.5 py-1 rounded-lg">
                     <HiOutlineCpuChip className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                     Tizim Muammosi
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-800 dark:text-teal-300 bg-teal-100/80 dark:bg-teal-950/70 border border-teal-300 dark:border-teal-800 px-2.5 py-1 rounded-lg">
+                    {appeal.faculty || appeal.category || 'Murojaat'}
                   </span>
                 )}
                 <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
                   {appeal.language === 'uz' ? '🇺🇿 UZ' : appeal.language === 'ru' ? '🇷🇺 RU' : appeal.language === 'en' ? '🇬🇧 EN' : appeal.language}
                 </span>
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 pt-0.5">
-                Kategoriya: <span className="font-semibold text-slate-700 dark:text-slate-300">{appeal.category || 'Murojaat'}</span>
-              </div>
+              {appeal.dean && (
+                <div className="text-xs text-slate-500 dark:text-slate-400 pt-0.5">
+                  Dekan: <span className="font-semibold text-slate-700 dark:text-slate-300">{appeal.dean}</span>
+                </div>
+              )}
             </div>
 
             {/* Card 3: Status & Telegram Meta */}
