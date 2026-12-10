@@ -4,7 +4,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import https from 'https';
 import { run, getOne, query } from '../db/database.js';
-import { FACULTIES, findFacultyByText } from '../faculties.js';
+import { getLiveFaculties, findFacultyByText } from '../faculties.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -182,10 +182,11 @@ export const initBot = (token) => {
     );
   };
 
-  const facultyInlineKeyboard = () => {
+  const facultyInlineKeyboard = async () => {
+    const faculties = await getLiveFaculties(query);
     const rows = [];
-    for (let i = 0; i < FACULTIES.length; i += 2) {
-      const pair = FACULTIES.slice(i, i + 2).map((f) =>
+    for (let i = 0; i < faculties.length; i += 2) {
+      const pair = faculties.slice(i, i + 2).map((f) =>
         Markup.button.callback(f.name, `faculty:${f.key}`)
       );
       rows.push(pair);
@@ -200,22 +201,24 @@ export const initBot = (token) => {
 
     return ctx.reply(
       'Qaysi fakultet dekaniga murojaat qilmoqchisiz?',
-      facultyInlineKeyboard()
+      await facultyInlineKeyboard()
     );
   };
 
   const selectFacultyAndPromptText = async (ctx, faculty) => {
     const session = getSession(ctx);
     let deanName = faculty.dean;
+    let facultyName = faculty.name;
     try {
-      const dbDean = await getOne('SELECT name FROM admins WHERE faculty_key = ?', [faculty.key]);
+      const dbDean = await getOne('SELECT name, faculty_name FROM admins WHERE faculty_key = ?', [faculty.key]);
       if (dbDean?.name) deanName = dbDean.name;
+      if (dbDean?.faculty_name) facultyName = dbDean.faculty_name;
     } catch (err) {
-      // Fallback to default dean name
+      // Fallback to provided faculty object
     }
 
     session.data = {
-      faculty: faculty.name,
+      faculty: facultyName,
       faculty_short: faculty.shortName,
       faculty_key: faculty.key,
       dean: deanName
@@ -223,7 +226,7 @@ export const initBot = (token) => {
     session.step = 'AWAITING_TEXT';
 
     return ctx.reply(
-      `Fakultet: <b>${escapeHtml(faculty.name)}</b>\n` +
+      `Fakultet: <b>${escapeHtml(facultyName)}</b>\n` +
       `👨‍💼 Dekan: <b>${escapeHtml(deanName)}</b>\n\n` +
       `✍️ Murojaatingizni yozing (xohlasangiz rasm ham biriktirishingiz mumkin):`,
       {
@@ -270,20 +273,10 @@ export const initBot = (token) => {
   };
 
   const handleContact = async (ctx) => {
-    let deansMap = {};
-    try {
-      const dbDeans = await query("SELECT faculty_key, name FROM admins WHERE role = 'dean'");
-      for (const d of dbDeans) {
-        if (d.faculty_key && d.name) {
-          deansMap[d.faculty_key] = d.name;
-        }
-      }
-    } catch (err) {
-      // Fallback to static FACULTIES list
-    }
+    const faculties = await getLiveFaculties(query);
 
-    const facultyList = FACULTIES.map(
-      (f) => `• <b>${escapeHtml(f.name)}</b> — ${escapeHtml(deansMap[f.key] || f.dean)}`
+    const facultyList = faculties.map(
+      (f) => `• <b>${escapeHtml(f.name)}</b> — ${escapeHtml(f.dean)}`
     ).join('\n');
 
     const msg =
@@ -662,7 +655,8 @@ export const initBot = (token) => {
 
     // Faculty selection step (fallback if user types faculty name manually)
     if (session.step === 'AWAITING_FACULTY') {
-      const faculty = findFacultyByText(text);
+      const faculties = await getLiveFaculties(query);
+      const faculty = findFacultyByText(text, faculties);
       if (!faculty) {
         return sendFacultyMenu(ctx);
       }
@@ -688,7 +682,8 @@ export const initBot = (token) => {
       return startRegistration(ctx, false);
     }
 
-    const faculty = FACULTIES.find((f) => f.key === facultyKey);
+    const faculties = await getLiveFaculties(query);
+    const faculty = faculties.find((f) => f.key === facultyKey);
     if (!faculty) {
       return sendFacultyMenu(ctx);
     }

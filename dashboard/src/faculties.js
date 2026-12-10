@@ -41,4 +41,34 @@ export const FACULTIES = [
   }
 ];
 
-export const getFacultyByKey = (key) => FACULTIES.find((f) => f.key === key) || null;
+export const DEFAULT_FACULTY_STYLE = {
+  badgeClass: 'text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800',
+  barClass: 'from-teal-500 to-cyan-500'
+};
+
+export const deriveShortName = (name = '') => {
+  const cleaned = String(name).trim();
+  if (!cleaned) return '';
+  const stripped = cleaned.replace(/\s+fakulteti$/i, '').trim();
+  return stripped || cleaned;
+};
+
+export const mergeFaculties = (apiFaculties) => {
+  if (!Array.isArray(apiFaculties) || apiFaculties.length === 0) {
+    return FACULTIES;
+  }
+  return apiFaculties.map((item) => {
+    const base = FACULTIES.find((f) => f.key === item.key);
+    const name = (item.name || base?.name || '').trim();
+    return {
+      key: item.key,
+      name,
+      shortName: item.shortName || deriveShortName(name) || base?.shortName || name,
+      dean: (item.dean || base?.dean || '').trim(),
+      badgeClass: base?.badgeClass || DEFAULT_FACULTY_STYLE.badgeClass,
+      barClass: base?.barClass || DEFAULT_FACULTY_STYLE.barClass
+    };
+  });
+};
+
+export const getFacultyByKey = (key, list = FACULTIES) => list.find((f) => f.key === key) || null;

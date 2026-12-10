@@ -69,6 +69,11 @@ export const api = {
     return res.data;
   },
 
+  getFaculties: async () => {
+    const res = await client.get('/deans/faculties');
+    return res.data.data;
+  },
+
   getDeans: async () => {
     const res = await client.get('/deans');
     return res.data.data;

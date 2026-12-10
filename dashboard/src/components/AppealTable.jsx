@@ -16,6 +16,7 @@ import { FACULTIES, getFacultyByKey } from '../faculties';
 
 export default function AppealTable({
   admin,
+  faculties = FACULTIES,
   appeals,
   loading,
   onSelectAppeal,
@@ -78,9 +79,9 @@ export default function AppealTable({
       );
     }
 
-    const facultyConfig = getFacultyByKey(appeal.category_key);
+    const facultyConfig = getFacultyByKey(appeal.category_key, faculties);
     const badgeClass = facultyConfig?.badgeClass || 'text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800';
-    const label = appeal.faculty || facultyConfig?.shortName || appeal.category || 'Fakultet murojaati';
+    const label = appeal.faculty || facultyConfig?.name || appeal.category || 'Fakultet murojaati';
     const dean = appeal.dean || facultyConfig?.dean;
 
     return (
@@ -139,7 +140,7 @@ export default function AppealTable({
               className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl px-3 py-1.5 focus:outline-none focus:border-teal-500 shadow-sm"
             >
               <option value="ALL">Barcha Fakultetlar</option>
-              {FACULTIES.map((f) => (
+              {faculties.map((f) => (
                 <option key={f.key} value={f.key}>
                   {f.name}
                 </option>

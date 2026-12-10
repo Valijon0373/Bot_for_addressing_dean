@@ -11,7 +11,7 @@ import {
 import { PiBellRingingLight } from 'react-icons/pi';
 import { FACULTIES } from '../faculties';
 
-export default function OverviewTab({ admin, stats, setActiveTab }) {
+export default function OverviewTab({ admin, faculties = FACULTIES, stats, setActiveTab }) {
   const isDean = admin?.role === 'dean';
   const total = stats?.total || 0;
 
@@ -121,7 +121,7 @@ export default function OverviewTab({ admin, stats, setActiveTab }) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {FACULTIES.map((faculty) => {
+            {faculties.map((faculty) => {
               const count = getFacultyCount(faculty.key);
               return (
                 <button
@@ -167,7 +167,7 @@ export default function OverviewTab({ admin, stats, setActiveTab }) {
               </h3>
 
               <div className="space-y-4">
-                {FACULTIES.map((faculty) => {
+                {faculties.map((faculty) => {
                   const count = getFacultyCount(faculty.key);
                   const pct = total ? Math.round((count / total) * 100) : 0;
                   return (

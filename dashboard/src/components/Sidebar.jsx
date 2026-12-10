@@ -16,6 +16,7 @@ import { FACULTIES } from '../faculties';
 
 export default function Sidebar({
   admin,
+  faculties = FACULTIES,
   activeTab,
   setActiveTab,
   counts,
@@ -33,7 +34,7 @@ export default function Sidebar({
 
   const facultyNavItems = isDean
     ? []
-    : FACULTIES.map((faculty) => ({
+    : faculties.map((faculty) => ({
         id: faculty.key,
         label: faculty.shortName,
         icon: HiOutlineBuildingLibrary,

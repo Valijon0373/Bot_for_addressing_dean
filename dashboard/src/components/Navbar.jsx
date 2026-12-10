@@ -10,10 +10,11 @@ import {
   HiOutlineUserCircle
 } from 'react-icons/hi2';
 
-import { getFacultyByKey } from '../faculties';
+import { FACULTIES, getFacultyByKey } from '../faculties';
 
 export default function Navbar({ 
   admin, 
+  faculties = FACULTIES,
   activeTab, 
   onToggleSidebar, 
   onLogout, 
@@ -28,7 +29,7 @@ export default function Navbar({
   const [isSpinning, setIsSpinning] = useState(false);
 
   const getTitle = () => {
-    const faculty = getFacultyByKey(activeTab);
+    const faculty = getFacultyByKey(activeTab, faculties);
     if (faculty) return faculty.name;
     switch (activeTab) {
       case 'overview': return 'Dashboard';

@@ -40,7 +40,7 @@ const ACTION_BADGES = {
   }
 };
 
-export default function SettingsTab({ admin, section = 'general', onToast }) {
+export default function SettingsTab({ admin, faculties = FACULTIES, section = 'general', onToast, onFacultiesUpdated }) {
   const isDean = admin?.role === 'dean';
 
   // Password change state
@@ -52,7 +52,7 @@ export default function SettingsTab({ admin, section = 'general', onToast }) {
   const [deans, setDeans] = useState([]);
   const [deansLoading, setDeansLoading] = useState(false);
   const [editingDean, setEditingDean] = useState(null);
-  const [deanForm, setDeanForm] = useState({ username: '', name: '', password: '' });
+  const [deanForm, setDeanForm] = useState({ faculty_name: '', username: '', name: '', password: '' });
   const [deanSaving, setDeanSaving] = useState(false);
 
   // Activity logs state
@@ -123,6 +123,7 @@ export default function SettingsTab({ admin, section = 'general', onToast }) {
   const openEditDean = (dean) => {
     setEditingDean(dean);
     setDeanForm({
+      faculty_name: dean.faculty_name || '',
       username: dean.username || '',
       name: dean.name || '',
       password: ''
@@ -136,14 +137,16 @@ export default function SettingsTab({ admin, section = 'general', onToast }) {
     setMsg(null);
     try {
       const res = await api.updateDean(editingDean.id, {
+        faculty_name: deanForm.faculty_name,
         username: deanForm.username,
         name: deanForm.name,
         ...(deanForm.password.trim() ? { password: deanForm.password.trim() } : {})
       });
       setEditingDean(null);
-      setMsg({ type: 'success', text: res.message || "Dekan ma'lumotlari saqlandi" });
-      if (onToast) onToast("Dekan ma'lumotlari yangilandi");
+      setMsg({ type: 'success', text: res.message || "Fakultet va dekan ma'lumotlari saqlandi" });
+      if (onToast) onToast("Fakultet va dekan ma'lumotlari yangilandi");
       fetchDeans();
+      if (onFacultiesUpdated) onFacultiesUpdated();
     } catch (err) {
       setMsg({ type: 'error', text: err.message });
     } finally {
@@ -211,20 +214,19 @@ export default function SettingsTab({ admin, section = 'general', onToast }) {
                     <th className="px-5 py-3.5 border-r border-slate-200 dark:border-slate-800">Fakultet</th>
                     <th className="px-5 py-3.5 border-r border-slate-200 dark:border-slate-800">Dekan (F.I.Sh)</th>
                     <th className="px-5 py-3.5 border-r border-slate-200 dark:border-slate-800">Login (Username)</th>
-                    <th className="px-5 py-3.5 border-r border-slate-200 dark:border-slate-800">Parol holati</th>
                     <th className="px-5 py-3.5 text-right">Amal</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                   {deansLoading ? (
                     <tr>
-                      <td colSpan="5" className="px-5 py-10 text-center text-xs text-slate-400">
+                      <td colSpan="4" className="px-5 py-10 text-center text-xs text-slate-400">
                         Dekanlar yuklanmoqda...
                       </td>
                     </tr>
                   ) : deans.length === 0 ? (
                     <tr>
-                      <td colSpan="5" className="px-5 py-10 text-center text-xs text-slate-400">
+                      <td colSpan="4" className="px-5 py-10 text-center text-xs text-slate-400">
                         Dekan hisoblari topilmadi
                       </td>
                     </tr>
@@ -241,9 +243,6 @@ export default function SettingsTab({ admin, section = 'general', onToast }) {
                           <span className="font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
                             {dean.username}
                           </span>
-                        </td>
-                        <td className="px-5 py-4 text-xs text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800">
-                          Shifrlangan (bcrypt) • tahrirlash orqali almashtirish mumkin
                         </td>
                         <td className="px-5 py-4 text-right">
                           <button
@@ -273,7 +272,7 @@ export default function SettingsTab({ admin, section = 'general', onToast }) {
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
                   <div>
                     <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                      Dekan Hisobini Tahrirlash
+                      Fakultet va Dekan Hisobini Tahrirlash
                     </h3>
                     <p className="text-xs text-teal-600 dark:text-teal-400 font-semibold">
                       {editingDean.faculty_name}
@@ -286,6 +285,20 @@ export default function SettingsTab({ admin, section = 'general', onToast }) {
                   >
                     <HiOutlineXMark className="w-5 h-5" />
                   </button>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Fakultet nomi (Dashboard va Botda ko'rinadi)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={deanForm.faculty_name}
+                    onChange={(e) => setDeanForm({ ...deanForm, faculty_name: e.target.value })}
+                    placeholder="Masalan: Filologiya fakulteti"
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 text-xs rounded-xl p-2.5 focus:outline-none focus:border-teal-500"
+                  />
                 </div>
 
                 <div>
@@ -397,7 +410,7 @@ export default function SettingsTab({ admin, section = 'general', onToast }) {
                     className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl px-3 py-1.5 focus:outline-none focus:border-teal-500"
                   >
                     <option value="ALL">Barcha Fakultetlar</option>
-                    {FACULTIES.map((f) => (
+                    {faculties.map((f) => (
                       <option key={f.key} value={f.key}>
                         {f.shortName}
                       </option>

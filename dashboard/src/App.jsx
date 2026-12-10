@@ -7,17 +7,18 @@ import SettingsTab from './components/SettingsTab';
 import AppealDetailModal from './components/AppealDetailModal';
 import LoginModal from './components/LoginModal';
 import { api } from './api';
-import { FACULTIES, getFacultyByKey } from './faculties';
+import { FACULTIES, getFacultyByKey, mergeFaculties } from './faculties';
 import { RiFileExcel2Line } from 'react-icons/ri';
 import { HiOutlineCheckCircle, HiOutlineXMark } from 'react-icons/hi2';
 import * as XLSX from 'xlsx';
-
-const FACULTY_KEYS = FACULTIES.map((f) => f.key);
 
 export default function App() {
   const [admin, setAdmin] = useState(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [toast, setToast] = useState(null);
+  const [faculties, setFaculties] = useState(FACULTIES);
+
+  const facultyKeys = faculties.map((f) => f.key);
 
   const triggerToast = (text, type = 'success') => {
     setToast({ text, type });
@@ -57,7 +58,7 @@ export default function App() {
   // Synchronize Tab selection with faculty filters
   const handleTabChange = (tabId) => {
     setActiveTab(tabId);
-    if (FACULTY_KEYS.includes(tabId)) {
+    if (facultyKeys.includes(tabId)) {
       setCategoryFilter(tabId);
     } else if (tabId === 'appeals' || tabId === 'overview') {
       setCategoryFilter('ALL');
@@ -85,13 +86,31 @@ export default function App() {
     }
   }, []);
 
+  const fetchFaculties = useCallback(async () => {
+    try {
+      const data = await api.getFaculties();
+      setFaculties(mergeFaculties(data));
+    } catch (err) {
+      // Keep current/fallback faculties list
+    }
+  }, []);
+
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const statsRes = await api.getStats();
+      const [statsRes, liveFaculties] = await Promise.all([
+        api.getStats(),
+        api.getFaculties().catch(() => null)
+      ]);
       setStats(statsRes);
 
-      const catParam = FACULTY_KEYS.includes(activeTab) ? activeTab : categoryFilter;
+      const merged = liveFaculties ? mergeFaculties(liveFaculties) : faculties;
+      if (liveFaculties) {
+        setFaculties(merged);
+      }
+
+      const activeFacultyKeys = merged.map((f) => f.key);
+      const catParam = activeFacultyKeys.includes(activeTab) ? activeTab : categoryFilter;
 
       const appealsRes = await api.getAppeals({
         category_key: catParam,
@@ -222,7 +241,7 @@ export default function App() {
 
   const isDean = admin?.role === 'dean';
   const byFaculty = {};
-  FACULTIES.forEach((f) => {
+  faculties.forEach((f) => {
     byFaculty[f.key] = stats?.byCategory?.find((c) => c.category_key === f.key)?.count || 0;
   });
 
@@ -230,8 +249,8 @@ export default function App() {
     stats?.byStatus?.find((s) => s.status === 'Yangi')?.count ??
     (appeals ? appeals.filter((a) => a.status === 'Yangi').length : 0);
 
-  const isAppealsView = activeTab === 'appeals' || FACULTY_KEYS.includes(activeTab);
-  const activeFaculty = getFacultyByKey(activeTab);
+  const isAppealsView = activeTab === 'appeals' || facultyKeys.includes(activeTab);
+  const activeFaculty = getFacultyByKey(activeTab, faculties);
 
   const settingsSection =
     activeTab === 'settings_deans'
@@ -248,6 +267,7 @@ export default function App() {
       {/* UrSPI Admin Left Sidebar Navigation */}
       <Sidebar
         admin={admin}
+        faculties={faculties}
         activeTab={activeTab}
         setActiveTab={handleTabChange}
         counts={{
@@ -265,6 +285,7 @@ export default function App() {
         {/* Top Navbar */}
         <Navbar
           admin={admin}
+          faculties={faculties}
           activeTab={activeTab}
           onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
           onLogout={handleLogout}
@@ -283,6 +304,7 @@ export default function App() {
           {activeTab === 'overview' && (
             <OverviewTab
               admin={admin}
+              faculties={faculties}
               stats={stats}
               setActiveTab={handleTabChange}
             />
@@ -322,6 +344,7 @@ export default function App() {
 
               <AppealTable
                 admin={admin}
+                faculties={faculties}
                 appeals={appeals}
                 loading={loading}
                 onSelectAppeal={(appeal) => setSelectedAppeal(appeal)}
@@ -337,8 +360,13 @@ export default function App() {
           {settingsSection && !isDean && (
             <SettingsTab
               admin={admin}
+              faculties={faculties}
               section={settingsSection}
               onToast={triggerToast}
+              onFacultiesUpdated={() => {
+                fetchFaculties();
+                fetchData();
+              }}
             />
           )}
 
