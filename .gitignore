@@ -15,6 +15,10 @@ dist/
 backend/data/*.db
 backend/uploads/*
 
+# Local docs / Word guides (not for git)
+docs/
+docs_tmp/
+
 # Logs & OS files
 *.log
 .DS_Store
